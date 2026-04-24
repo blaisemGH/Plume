@@ -1,0 +1,4 @@
+function prompt {
+    [Plume]::GetPrompt()
+}
+

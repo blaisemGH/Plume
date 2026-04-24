@@ -1,0 +1,60 @@
+# Plume 2.0 - example templates.ps1
+#
+# Drop-in replacement for ~/.pwsh/Plume/templates.ps1 if you want a richer
+# starting point than the bundled default. Copy to that path; Plume only
+# seeds templates.ps1 on first import and never overwrites a file you own.
+#
+# Help: Get-Command -Module Plume
+
+# --- Terminal sanity (mainly for macOS pwsh) ----------------------------------
+# Linux distros' terminal emulators (gnome-terminal, konsole, etc.) reliably
+# set TERM=xterm-256color and COLORTERM=truecolor, so Plume's 24-bit ANSI
+# sequences render fine. macOS Terminal.app and some iTerm2 setups don't set
+# COLORTERM, and may set TERM to plain 'xterm' or 'vt100', causing the
+# terminal to print the truecolor escape codes as literal text.
+#
+# The lines below force a sane environment. Encoding gets set to UTF-8 so
+# Nerd Font glyphs render. COLORTERM gets set to truecolor so any tool
+# (including Plume) that gates 24-bit output on it will emit it.
+#
+# If after this you STILL see raw escape codes, your terminal genuinely
+# doesn't grok ANSI 24-bit color. Check `$env:TERM` and your terminal's
+# "Declare terminal as" setting; xterm-256color is the safe choice.
+
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+[Console]::InputEncoding  = [System.Text.Encoding]::UTF8
+$OutputEncoding           = [System.Text.Encoding]::UTF8
+if (-not $env:COLORTERM)  { $env:COLORTERM = 'truecolor' }
+if ($PSStyle)             { $PSStyle.OutputRendering = 'Ansi' }   # PS 7.2+
+
+# Auto-detect Nerd Font once and reuse for every preset below.
+$nf = if (Test-PlumeNerdFontSupport) { @{ NerdFont = $true } } else { @{ NoNerdFont = $true } }
+
+# Curated Powerline look in one call.
+Use-PlumeDefault -Style Powerline @nf -Force
+
+# Collapse past prompts to a single ❯ once you press Enter.
+Enable-PlumeTransient
+
+# --- Custom segment example ---------------------------------------------------
+# Right-aligned segments hide themselves when ContentFunction returns empty,
+# so this only shows after a failing external command.
+
+Register-PlumeSegment -Owner Profile -Label ExitStatus `
+    -Alignment Right -ForegroundColor Crimson `
+    -ContentFunction {
+        if ($null -ne $LASTEXITCODE -and $LASTEXITCODE -ne 0) { "exit $LASTEXITCODE " }
+    }
+
+# --- Cached segment example ---------------------------------------------------
+# CacheKey can be a scriptblock so the cache invalidates when state changes.
+# Useful for slow lookups (kubectl, az, gcloud, etc.).
+
+Register-PlumeSegment -Owner Profile -Label KubeContext `
+    -Alignment Left -ForegroundColor CornflowerBlue `
+    -CacheKey { "kube:$PWD" } -CacheTtlSeconds 5 `
+    -ContentFunction {
+        if (-not (Get-Command kubectl -ErrorAction Ignore)) { return }
+        $ctx = & kubectl config current-context 2>$null
+        if ($ctx) { "⎈ $ctx " }
+    }
